@@ -39,8 +39,11 @@
   const describe = (photo) => photo.caption ||
     (photo.details.Taken ? `Photograph taken ${photo.details.Taken}` : "Untitled photograph");
 
+  const cards = new Map();
+  let byDate = [];
+
   function render() {
-    photos.forEach((photo, i) => {
+    byDate.forEach((photo) => {
       const card = document.createElement("li");
       card.className = "card";
       card.style.setProperty("--ratio", photo.width / photo.height);
@@ -66,21 +69,48 @@
         label.textContent = photo.caption;
         button.append(label);
       }
-      button.addEventListener("click", () => openViewer(i));
+      if (photo.phone) {
+        const tag = document.createElement("span");
+        tag.className = "tag";
+        tag.textContent = photo.phone;
+        button.append(tag);
+      }
+      button.addEventListener("click", () => openViewer(photos.indexOf(photo)));
       card.append(button);
-      grid.append(card);
+      cards.set(photo, card);
+    });
+    $("count").textContent = `${byDate.length} photo${byDate.length === 1 ? "" : "s"}`;
+    $("toolbar").hidden = false;
+    arrange("date");
+  }
+
+  // the viewer follows whatever order is on screen
+  function arrange(mode) {
+    photos = [...byDate]; // newest first, as built
+    if (mode === "random") {
+      for (let i = photos.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [photos[i], photos[j]] = [photos[j], photos[i]];
+      }
+    }
+    grid.append(...photos.map((photo) => cards.get(photo)));
+    document.querySelectorAll("[data-sort]").forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.sort === mode));
     });
   }
+  document.querySelectorAll("[data-sort]").forEach((button) => {
+    button.addEventListener("click", () => arrange(button.dataset.sort));
+  });
 
   fetch("photos.json", { cache: "no-cache" })
     .then((response) => response.json())
     .then((data) => {
-      photos = data.photos;
+      byDate = data.photos;
       if (data.portrait) {
         $("portrait").src = data.portrait.small;
         $("portrait").hidden = false;
       }
-      if (photos.length) render();
+      if (byDate.length) render();
       else $("empty").hidden = false;
     })
     .catch(() => {
@@ -114,8 +144,16 @@
     $("zoom-in").disabled = zoom >= maxZoom() - 0.001;
   }
 
+  // swap the quick preview for the untouched original
+  function loadOriginal(photo) {
+    const original = new Image();
+    original.onload = () => { if (photos[index] === photo) full.src = photo.src; };
+    original.src = photo.src;
+  }
+
   function setZoom(value) {
     zoom = Math.max(1, Math.min(value, maxZoom()));
+    if (zoom > 1 && full.getAttribute("src") !== photos[index].src) loadOriginal(photos[index]);
     size();
     stage.scrollLeft = (stage.scrollWidth - stage.clientWidth) / 2;
     stage.scrollTop = (stage.scrollHeight - stage.clientHeight) / 2;
@@ -126,12 +164,11 @@
     const photo = photos[index];
     zoom = 1;
     full.alt = describe(photo);
-    full.src = photo.large; // quick preview first, then the untouched original
-    const original = new Image();
-    original.onload = () => { if (photos[index] === photo) full.src = photo.src; };
-    original.src = photo.src;
+    full.src = photo.large;
+    // very large files (over 40 MP) wait until you zoom, so phones don't choke
+    if (photo.width * photo.height <= 40e6) loadOriginal(photo);
     $("counter").textContent = `${index + 1} of ${photos.length}`;
-    $("caption").textContent = photo.caption;
+    $("caption").textContent = [photo.caption, photo.phone].filter(Boolean).join(" · ");
     $("download").href = photo.src;
     $("download").download = photo.name;
     $("info-title").textContent = photo.caption || "Photo details";

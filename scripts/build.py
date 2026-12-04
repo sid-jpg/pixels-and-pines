@@ -27,6 +27,15 @@ def caption_for(path, captions):
     return words[:1].upper() + words[1:]
 
 
+def date_from_name(stem):
+    """Fallback for sorting: names such as IMG_20240114_123605 carry the date."""
+    match = re.search(r"(20\d{6})_(\d{6})", stem)
+    try:
+        return datetime.strptime("".join(match.groups()), "%Y%m%d%H%M%S").isoformat() if match else ""
+    except ValueError:
+        return ""
+
+
 def number(value):
     try:
         result = float(value)
@@ -42,6 +51,8 @@ def camera_details(image):
     model = str(exif.get(0x0110, "")).strip("\x00 ")
     if make and not model.lower().startswith(make.split()[0].lower()):
         model = f"{make} {model}".strip()
+    if model == model.lower():  # some phones write "motorola edge ..."
+        model = model.title()
 
     details = {}
     if model:
@@ -107,7 +118,8 @@ def process(path, out):
         "width": width,
         "height": height,
         "details": details,
-        "sort": taken.isoformat() if taken else "",
+        "phone": details.get("Camera", ""),
+        "sort": taken.isoformat() if taken else date_from_name(path.stem),
     }
 
 

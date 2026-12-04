@@ -10,6 +10,8 @@ import zlib
 
 from PIL import Image
 
+Image.MAX_IMAGE_PIXELS = 250_000_000  # phones now shoot up to 200 MP
+
 EXIF_IFD = 0x8769
 # Make, Model, Orientation
 SAFE_MAIN = (0x010F, 0x0110, 0x0112)

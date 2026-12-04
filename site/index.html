@@ -33,6 +33,13 @@
     </section>
 
     <section id="gallery" class="wrap" aria-label="Gallery">
+      <div id="toolbar" class="toolbar" hidden>
+        <p id="count"></p>
+        <div class="sort" role="group" aria-label="Sort photos">
+          <button type="button" data-sort="date" aria-pressed="true">By date</button>
+          <button type="button" data-sort="random" aria-pressed="false">Random</button>
+        </div>
+      </div>
       <ul id="grid" class="grid"></ul>
       <p id="empty" class="empty" hidden>The first photos are on their way.</p>
     </section>
