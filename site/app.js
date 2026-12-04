@@ -33,52 +33,17 @@
     if (autoQuotes && !quoteArea.matches(":hover, :focus-within")) nextQuote();
   }, 7000);
 
-  /* social links and contact form */
-  (site.social || []).forEach(({ label, url }) => {
-    const link = Object.assign(document.createElement("a"), { textContent: label, href: url, rel: "me noopener" });
-    const item = document.createElement("li");
-    item.append(link);
-    $("social").append(item);
-  });
-
-  $("contact-form").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const form = event.target;
-    const status = $("form-status");
-    if (!site.formEndpoint) {
-      status.textContent = "The contact form isn't set up yet, so nothing was sent.";
-      return;
-    }
-    status.textContent = "Sending…";
-    try {
-      const response = await fetch(site.formEndpoint, { method: "POST", body: new FormData(form), headers: { Accept: "application/json" } });
-      if (!response.ok) throw new Error(response.status);
-      form.reset();
-      status.textContent = "Thank you. Your message is on its way.";
-    } catch {
-      status.textContent = "Sorry, that didn't send. Please try again later.";
-    }
-  });
-
   /* gallery */
   const grid = $("grid");
   let photos = [];
   const describe = (photo) => photo.caption ||
     (photo.details.Taken ? `Photograph taken ${photo.details.Taken}` : "Untitled photograph");
 
-  function layout() {
-    const gap = parseFloat(getComputedStyle(grid).columnGap) || 0;
-    [...grid.children].forEach((card, i) => {
-      const photo = photos[i];
-      const height = card.clientWidth * photo.height / photo.width + (photo.caption ? 40 : 0);
-      card.style.gridRowEnd = `span ${Math.ceil((height + gap) / 8)}`;
-    });
-  }
-
   function render() {
     photos.forEach((photo, i) => {
       const card = document.createElement("li");
       card.className = "card";
+      card.style.setProperty("--ratio", photo.width / photo.height);
       const button = Object.assign(document.createElement("button"), { type: "button" });
       const frame = document.createElement("span");
       frame.className = "frame";
@@ -105,21 +70,12 @@
       card.append(button);
       grid.append(card);
     });
-    layout();
-    new ResizeObserver(layout).observe(grid);
   }
 
   fetch("photos.json", { cache: "no-cache" })
     .then((response) => response.json())
     .then((data) => {
       photos = data.photos;
-      if (data.hero) {
-        const hero = $("hero-image");
-        hero.src = data.hero.large;
-        hero.srcset = `${data.hero.srcset}, ${data.hero.src} ${data.hero.width}w`;
-        hero.sizes = "100vw";
-        hero.hidden = false;
-      }
       if (data.portrait) {
         $("portrait").src = data.portrait.small;
         $("portrait").hidden = false;

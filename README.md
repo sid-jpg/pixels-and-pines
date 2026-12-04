@@ -19,7 +19,6 @@ The site updates by itself a few minutes later.
 
 | File name | What happens |
 | --- | --- |
-| `hero.jpg` | Full-screen opening photo (otherwise the newest wide photo is used) |
 | `portrait.jpg` | Portrait in the About section |
 | `morning-mist.jpg` | Gallery photo captioned "Morning mist" |
 | `IMG_2041.jpg` | Gallery photo with no caption |
@@ -49,7 +48,7 @@ should stay under about 1 GB.
 
 ## Personalising
 
-- Name, tagline, social links and contact form: `site/config.js`
+- Name and tagline: `site/config.js`
 - About text and quotes: `site/index.html`
 - Colours: the top of `site/style.css`
 

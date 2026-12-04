@@ -119,7 +119,7 @@ def build(photos, out, captions_file):
     (out / "photos").mkdir()
     (out / "previews").mkdir()
 
-    gallery, special, skipped = [], {}, []
+    gallery, portrait, skipped = [], None, []
     for path in sorted(p for p in photos.iterdir() if p.is_file()):
         if path.name.startswith(".") or path.suffix.lower() == ".md":
             continue
@@ -131,17 +131,14 @@ def build(photos, out, captions_file):
         except Exception as error:  # never publish a file that could not be cleaned
             skipped.append((path.name, str(error)))
             continue
-        role = path.stem.lower()
-        if role in ("hero", "portrait"):
-            special[role] = entry
-        if role != "portrait":
-            if role != "hero":
-                entry["caption"] = caption_for(path, captions)
-                gallery.append(entry)
+        if path.stem.lower() == "portrait":  # shown in About, not in the gallery
+            portrait = entry
+        else:
+            entry["caption"] = caption_for(path, captions)
+            gallery.append(entry)
 
     gallery.sort(key=lambda e: e["sort"], reverse=True)  # newest first
-    hero = special.get("hero") or next((e for e in gallery if e["width"] > e["height"]), None) or next(iter(gallery), None)
-    data = {"hero": hero, "portrait": special.get("portrait"), "photos": gallery}
+    data = {"portrait": portrait, "photos": gallery}
     (out / "photos.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 
     print(f"{len(gallery)} photo(s) in the gallery")
