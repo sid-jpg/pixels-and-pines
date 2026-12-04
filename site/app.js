@@ -313,6 +313,28 @@
     pull = null;
   });
 
+  // browsers ignore the download attribute for a file on another site, so fetch it first
+  const download = $("download");
+  download.addEventListener("click", (event) => {
+    if (download.origin === location.origin) return;
+    event.preventDefault();
+    if (download.hasAttribute("aria-busy")) return;
+    const { href, download: name } = download; // the viewer may move on while this loads
+    download.setAttribute("aria-busy", "true");
+    fetch(href)
+      .then((response) => {
+        if (!response.ok) throw new Error(response.status);
+        return response.blob();
+      })
+      .then((blob) => {
+        const url = URL.createObjectURL(blob);
+        Object.assign(document.createElement("a"), { href: url, download: name }).click();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      })
+      .catch(() => { $("counter").textContent = "Download failed"; })
+      .finally(() => download.removeAttribute("aria-busy"));
+  });
+
   const showControls = () => viewer.classList.remove("immersive");
 
   function openViewer(i) {

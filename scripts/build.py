@@ -2,6 +2,10 @@
 
 The photos folder is not modified (scripts/strip.py does that), but every file
 is still cleaned on its way into dist/, so nothing private can be published.
+
+With --originals, full-size photos are linked from that address instead of being
+copied, which keeps the published site small. This only happens for files that
+are already clean; any other file is published as a cleaned copy.
 """
 import argparse
 import io
@@ -87,7 +91,7 @@ def preview(image, longest, target):
     return copy.width
 
 
-def process(path, out):
+def process(path, out, originals=None):
     original = path.read_bytes()
     cleaned = clean(original)
     with Image.open(io.BytesIO(cleaned)) as opened:
@@ -105,7 +109,11 @@ def process(path, out):
     details["Resolution"] = f"{width * height / 1_000_000:.1f} MP"
     details["File size"] = f"{len(cleaned) / 1_048_576:.1f} MB"
 
-    (out / "photos" / path.name).write_bytes(cleaned)  # only the cleaned copy is published
+    if originals and cleaned == original:  # never link to a file that still has something to remove
+        src = f"{originals}/{quote(path.name)}"
+    else:
+        (out / "photos" / path.name).write_bytes(cleaned)
+        src = f"photos/{quote(path.name)}"
     sizes = []
     for longest in (800, 1600):
         name = f"{path.name}-{longest}.webp"
@@ -113,7 +121,7 @@ def process(path, out):
 
     return {
         "name": path.name,
-        "src": f"photos/{quote(path.name)}",
+        "src": src,
         "small": sizes[0][0],
         "large": sizes[1][0],
         "srcset": ", ".join(f"{url} {w}w" for url, w in sizes),
@@ -125,7 +133,8 @@ def process(path, out):
     }
 
 
-def build(photos, out, captions_file):
+def build(photos, out, captions_file, originals=None):
+    originals = originals.rstrip("/") if originals else None
     captions = json.loads(captions_file.read_text(encoding="utf-8-sig")) if captions_file.exists() else {}
     if out.exists():
         shutil.rmtree(out)
@@ -141,7 +150,7 @@ def build(photos, out, captions_file):
             skipped.append((path.name, "use JPG, PNG or WebP"))
             continue
         try:
-            entry = process(path, out)
+            entry = process(path, out, originals)
         except Exception as error:  # never publish a file that could not be cleaned
             skipped.append((path.name, str(error)))
             continue
@@ -156,6 +165,8 @@ def build(photos, out, captions_file):
     (out / "photos.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 
     print(f"{len(gallery)} photo(s) in the gallery")
+    if originals:
+        print(f"{len(list((out / 'photos').iterdir()))} full-size file(s) copied into the site, the rest are linked")
     for name, reason in skipped:
         # "::warning::" shows up highlighted on the GitHub Actions page
         print(f"::warning::{name} was not published ({reason}).")
@@ -168,5 +179,6 @@ if __name__ == "__main__":
     parser.add_argument("--photos", type=Path, default=ROOT / "photos")
     parser.add_argument("--out", type=Path, default=ROOT / "dist")
     parser.add_argument("--captions", type=Path, default=ROOT / "captions.json")
+    parser.add_argument("--originals", metavar="URL", help="where the photos folder can be downloaded from")
     args = parser.parse_args()
-    build(args.photos, args.out, args.captions)
+    build(args.photos, args.out, args.captions, args.originals)

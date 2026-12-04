@@ -117,7 +117,9 @@ body.locked { overflow: hidden; }
   transition: background .2s, border-color .2s;
 }
 .viewer-bar button:hover:not(:disabled), .viewer-bar a:hover { background: var(--surface); }
-.viewer-bar button:disabled { opacity: .35; cursor: default; }
+.viewer-bar button:disabled, .viewer-bar a[aria-busy] { opacity: .35; cursor: default; }
+.viewer-bar a[aria-busy] svg { animation: busy .6s ease-in-out infinite alternate; }
+@keyframes busy { to { transform: translateY(4px); } }
 .viewer-bar svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .arrow { width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 50%; background: rgba(45, 45, 45, .8); color: inherit; font: 400 24px/1 var(--sans); cursor: pointer; }
 .viewer-body { position: relative; flex: 1; min-height: 0; display: flex; }

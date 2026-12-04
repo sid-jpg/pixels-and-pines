@@ -54,8 +54,9 @@ jobs:
           echo "::error::Could not save the cleaned photos. Run this workflow again."
           exit 1
 
+      # full-size photos are loaded from this exact commit, so only previews are uploaded to Pages
       - name: Build the site
-        run: python scripts/build.py
+        run: python scripts/build.py --originals "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$(git rev-parse HEAD)/photos"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

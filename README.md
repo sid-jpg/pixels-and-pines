@@ -44,10 +44,20 @@ To write a caption without renaming a file, edit `captions.json`:
   Set an iPhone camera to "Most Compatible".
 - Motion-photo video and HDR gain maps appended to a JPEG are removed.
 
+## Where the full-size photos come from
+
+Only the pages and small previews are uploaded to GitHub Pages. Full-size
+viewing and downloading load the file straight from this repository, so:
+
+- The repository has to stay public.
+- GitHub's file server is not built for heavy traffic. If it slows down or
+  refuses requests, the viewer keeps showing the 1600 px preview and a download
+  may need another try.
+
 ## Limits
 
-GitHub's web page accepts files up to 25 MB each, and a published Pages site
-should stay under about 1 GB.
+GitHub's web page accepts files up to 25 MB each. GitHub recommends keeping a
+repository under about 1 GB.
 
 ## Personalising
 
