@@ -33,55 +33,86 @@
     if (autoQuotes && !quoteArea.matches(":hover, :focus-within")) nextQuote();
   }, 7000);
 
+  /* menu */
+  const menu = $("menu");
+  const setMenu = (open) => {
+    menu.hidden = !open;
+    $("menu-toggle").setAttribute("aria-expanded", String(open));
+  };
+  $("menu-toggle").addEventListener("click", () => setMenu(menu.hidden));
+  addEventListener("click", (event) => {
+    if (!menu.hidden && !event.target.closest("#menu-toggle")) setMenu(false);
+  });
+  addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !menu.hidden) { setMenu(false); $("menu-toggle").focus(); }
+  });
+
   /* gallery */
   const grid = $("grid");
   let photos = [];
   const describe = (photo) => photo.caption ||
     (photo.details.Taken ? `Photograph taken ${photo.details.Taken}` : "Untitled photograph");
 
+  // each list is one row; the numbers are the relative widths of its photos
+  const WIDE = [[1.05, 1.62, 0.84], [1.25, 1.34, 0.93], [1.93, 1.65], [1.29, 1.11, 1.08]];
+  const NARROW = [[1, 1.25], [1.25, 1], [1]];
+  const narrow = matchMedia("(max-width: 700px)");
+  const batch = () => (narrow.matches ? 10 : 11); // always ends on a complete row
+
   const cards = new Map();
   let byDate = [];
+  let shown = 0;
 
-  function render() {
-    byDate.forEach((photo) => {
-      const card = document.createElement("li");
-      card.className = "card";
-      card.style.setProperty("--ratio", photo.width / photo.height);
-      const button = Object.assign(document.createElement("button"), { type: "button" });
-      const frame = document.createElement("span");
-      frame.className = "frame";
-      const img = document.createElement("img");
-      Object.assign(img, {
-        loading: "lazy",
-        decoding: "async",
-        width: photo.width,
-        height: photo.height,
-        sizes: "(max-width: 700px) 100vw, (max-width: 1100px) 50vw, 400px",
-        srcset: photo.srcset,
-        src: photo.small,
-        alt: describe(photo),
-      });
-      frame.append(img);
-      button.append(frame);
-      if (photo.caption) {
-        const label = document.createElement("span");
-        label.className = "label";
-        label.textContent = photo.caption;
-        button.append(label);
-      }
-      if (photo.phone) {
-        const tag = document.createElement("span");
-        tag.className = "tag";
-        tag.textContent = photo.phone;
-        button.append(tag);
-      }
-      button.addEventListener("click", () => openViewer(photos.indexOf(photo)));
-      card.append(button);
-      cards.set(photo, card);
+  function makeCard(photo) {
+    const card = document.createElement("li");
+    const button = Object.assign(document.createElement("button"), { type: "button" });
+    const img = document.createElement("img");
+    Object.assign(img, { loading: "lazy", decoding: "async", alt: describe(photo) });
+    button.append(img);
+    const over = document.createElement("span"); // appears on hover
+    over.className = "over";
+    [photo.caption, photo.phone].filter(Boolean).forEach((text) => {
+      over.append(Object.assign(document.createElement("span"), { textContent: text }));
     });
-    $("count").textContent = `${byDate.length} photo${byDate.length === 1 ? "" : "s"}`;
-    $("toolbar").hidden = false;
-    arrange("date");
+    button.append(over);
+    button.addEventListener("click", () => openViewer(photos.indexOf(photo)));
+    card.append(button);
+    card.dataset.srcset = photo.srcset;
+    card.dataset.src = photo.small;
+    return card;
+  }
+
+  function layout() {
+    const pattern = narrow.matches ? NARROW : WIDE;
+    const list = [...grid.children];
+    for (let i = 0, row = 0; i < list.length; row++) {
+      const weights = pattern[row % pattern.length];
+      const left = list.length - i;
+      let count = Math.min(weights.length, left);
+      // on wide screens never leave one photo stranded on the last row
+      if (!narrow.matches && left - count === 1) count += count === 3 ? -1 : 1;
+      const share = Array.from({ length: count }, (_, k) => weights[k] ?? 1);
+      const total = share.reduce((sum, w) => sum + w, 0);
+      share.forEach((w, k) => {
+        const card = list[i + k];
+        card.className = count === 1 ? "card solo" : "card";
+        card.style.setProperty("--share", w / total);
+        card.style.setProperty("--n", count);
+        const img = card.querySelector("img");
+        img.sizes = narrow.matches ? `${Math.round(w / total * 100)}vw` : `${Math.round(w / total * 1100)}px`;
+        if (!img.getAttribute("src")) {
+          img.srcset = card.dataset.srcset;
+          img.src = card.dataset.src;
+        }
+      });
+      i += count;
+    }
+  }
+
+  function draw() {
+    grid.replaceChildren(...photos.slice(0, shown).map((photo) => cards.get(photo)));
+    layout();
+    $("more").hidden = shown >= photos.length;
   }
 
   // the viewer follows whatever order is on screen
@@ -93,14 +124,29 @@
         [photos[i], photos[j]] = [photos[j], photos[i]];
       }
     }
-    grid.append(...photos.map((photo) => cards.get(photo)));
+    draw();
     document.querySelectorAll("[data-sort]").forEach((button) => {
       button.setAttribute("aria-pressed", String(button.dataset.sort === mode));
     });
   }
+
+  function render() {
+    byDate.forEach((photo) => cards.set(photo, makeCard(photo)));
+    shown = batch();
+    $("toolbar").hidden = false;
+    arrange("date");
+  }
+
   document.querySelectorAll("[data-sort]").forEach((button) => {
     button.addEventListener("click", () => arrange(button.dataset.sort));
   });
+  $("more").addEventListener("click", () => {
+    const first = shown;
+    shown = Math.min(shown + batch(), photos.length);
+    draw();
+    grid.children[first]?.querySelector("button").focus({ preventScroll: true });
+  });
+  narrow.addEventListener("change", layout);
 
   fetch("photos.json", { cache: "no-cache" })
     .then((response) => response.json())
