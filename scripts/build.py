@@ -1,0 +1,162 @@
+"""Clean the photos, make small previews and assemble the website into dist/."""
+import argparse
+import io
+import json
+import re
+import shutil
+import sys
+from datetime import datetime
+from pathlib import Path
+from urllib.parse import quote
+
+from PIL import Image, ImageOps
+
+from clean import EXIF_IFD, clean
+
+ROOT = Path(__file__).resolve().parent.parent
+SUPPORTED = {".jpg", ".jpeg", ".png", ".webp"}
+CAMERA_NAME = re.compile(r"^(img|dsc|dscn|dscf|pxl|mvimg|photo|screenshot|whatsapp|signal|snapchat)?[\W_]*\d", re.I)
+
+
+def caption_for(path, captions):
+    if path.name in captions:
+        return captions[path.name]
+    if CAMERA_NAME.match(path.stem):  # IMG_2041 and friends are not captions
+        return ""
+    words = re.sub(r"[-_]+", " ", path.stem).strip()
+    return words[:1].upper() + words[1:]
+
+
+def number(value):
+    try:
+        result = float(value)
+        return result if result > 0 else None
+    except (TypeError, ValueError, ZeroDivisionError):
+        return None
+
+
+def camera_details(image):
+    exif = image.getexif()
+    sub = exif.get_ifd(EXIF_IFD)
+    make = str(exif.get(0x010F, "")).strip("\x00 ")
+    model = str(exif.get(0x0110, "")).strip("\x00 ")
+    if make and not model.lower().startswith(make.split()[0].lower()):
+        model = f"{make} {model}".strip()
+
+    details = {}
+    if model:
+        details["Camera"] = model
+    try:
+        taken = datetime.strptime(str(sub.get(0x9003, "")).strip("\x00 "), "%Y:%m:%d %H:%M:%S")
+        details["Taken"] = f"{taken.day} {taken:%B %Y, %H:%M}"
+    except ValueError:
+        taken = None
+    if focal := number(sub.get(0x920A)):
+        details["Focal length"] = f"{focal:.3g} mm"
+    if aperture := number(sub.get(0x829D)):
+        details["Aperture"] = f"f/{aperture:.3g}"
+    if shutter := number(sub.get(0x829A)):
+        details["Shutter speed"] = f"1/{round(1 / shutter)} s" if shutter < 1 else f"{shutter:.3g} s"
+    iso = sub.get(0x8827)
+    if isinstance(iso, tuple):
+        iso = iso[0] if iso else None
+    if iso:
+        details["ISO"] = str(iso)
+    return details, taken
+
+
+def preview(image, longest, target):
+    copy = image.copy()
+    copy.thumbnail((longest, longest), Image.LANCZOS)
+    copy.save(target, "WEBP", quality=82, method=4, icc_profile=image.info.get("icc_profile"))
+    return copy.width
+
+
+def process(path, out):
+    original = path.read_bytes()
+    cleaned = clean(original)
+    with Image.open(io.BytesIO(cleaned)) as opened:
+        details, taken = camera_details(opened)
+        image = ImageOps.exif_transpose(opened)
+        profile = opened.info.get("icc_profile")
+        if image.mode == "CMYK":
+            image, profile = image.convert("RGB"), None
+        elif image.mode not in ("RGB", "RGBA"):
+            image = image.convert("RGBA" if "transparency" in image.info or "A" in image.mode else "RGB")
+        image.info["icc_profile"] = profile
+
+    width, height = image.size
+    details["Dimensions"] = f"{width} × {height} px"
+    details["Resolution"] = f"{width * height / 1_000_000:.1f} MP"
+    details["File size"] = f"{len(cleaned) / 1_048_576:.1f} MB"
+
+    if cleaned != original:
+        path.write_bytes(cleaned)
+    (out / "photos" / path.name).write_bytes(cleaned)
+    sizes = []
+    for longest in (800, 1600):
+        name = f"{path.name}-{longest}.webp"
+        sizes.append((f"previews/{quote(name)}", preview(image, longest, out / "previews" / name)))
+
+    return {
+        "name": path.name,
+        "src": f"photos/{quote(path.name)}",
+        "small": sizes[0][0],
+        "large": sizes[1][0],
+        "srcset": ", ".join(f"{url} {w}w" for url, w in sizes),
+        "width": width,
+        "height": height,
+        "details": details,
+        "sort": taken.isoformat() if taken else "",
+    }
+
+
+def build(photos, out, captions_file):
+    captions = json.loads(captions_file.read_text(encoding="utf-8-sig")) if captions_file.exists() else {}
+    if out.exists():
+        shutil.rmtree(out)
+    shutil.copytree(ROOT / "site", out)
+    (out / "photos").mkdir()
+    (out / "previews").mkdir()
+
+    gallery, special, skipped = [], {}, []
+    for path in sorted(p for p in photos.iterdir() if p.is_file()):
+        if path.name.startswith(".") or path.suffix.lower() == ".md":
+            continue
+        if path.suffix.lower() not in SUPPORTED:
+            skipped.append((path.name, "use JPG, PNG or WebP"))
+            continue
+        try:
+            entry = process(path, out)
+        except Exception as error:  # never publish a file that could not be cleaned
+            skipped.append((path.name, str(error)))
+            continue
+        role = path.stem.lower()
+        if role in ("hero", "portrait"):
+            special[role] = entry
+        if role != "portrait":
+            if role != "hero":
+                entry["caption"] = caption_for(path, captions)
+                gallery.append(entry)
+
+    gallery.sort(key=lambda e: e["sort"], reverse=True)  # newest first
+    hero = special.get("hero") or next((e for e in gallery if e["width"] > e["height"]), None) or next(iter(gallery), None)
+    data = {"hero": hero, "portrait": special.get("portrait"), "photos": gallery}
+    (out / "photos.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+    print(f"{len(gallery)} photo(s) in the gallery")
+    for name, reason in skipped:
+        # "::warning::" shows up highlighted on the GitHub Actions page
+        print(f"::warning::{name} was NOT published or cleaned ({reason}). "
+              "It is still in your repository with its metadata; delete or replace it.")
+    return data, skipped
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--photos", type=Path, default=ROOT / "photos")
+    parser.add_argument("--out", type=Path, default=ROOT / "dist")
+    parser.add_argument("--captions", type=Path, default=ROOT / "captions.json")
+    args = parser.parse_args()
+    build(args.photos, args.out, args.captions)

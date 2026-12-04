@@ -1,0 +1,70 @@
+# Noob Photographer's Life
+
+A one-page photo portfolio hosted free on GitHub Pages.
+
+## First-time setup
+
+1. Create a repository on GitHub with a `main` branch.
+2. Upload everything in this folder, keeping the folder structure. Check that
+   `.github/workflows/publish.yml` arrived.
+3. In the repository: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+4. Open the **Actions** tab, choose **Publish website**, then **Run workflow**.
+
+The website address appears in the finished run and under Settings → Pages.
+
+## Adding photos
+
+On GitHub, open the `photos` folder → **Add file → Upload files** → **Commit changes**.
+The site updates by itself a few minutes later.
+
+| File name | What happens |
+| --- | --- |
+| `hero.jpg` | Full-screen opening photo (otherwise the newest wide photo is used) |
+| `portrait.jpg` | Portrait in the About section |
+| `morning-mist.jpg` | Gallery photo captioned "Morning mist" |
+| `IMG_2041.jpg` | Gallery photo with no caption |
+
+To write a caption without renaming a file, edit `captions.json`:
+
+```json
+{ "IMG_2041.jpg": "First light over the lake" }
+```
+
+## Privacy: please read
+
+- GPS, serial numbers, owner names, comments and hidden thumbnails are removed
+  automatically. Camera model, date and exposure settings are kept.
+- **The original you upload stays in the repository's history, with its location.**
+  If the repository is public, anyone who looks through the history can get it.
+  For sensitive shots, turn off location in your camera app (or the "include
+  location" option when sharing) before uploading.
+- iPhone HEIC files are not accepted. They are not published **and not cleaned**,
+  so delete them if you upload one by mistake. Set the camera to "Most Compatible".
+- Motion-photo video and HDR gain maps appended to a JPEG are removed.
+
+## Limits
+
+GitHub's web page accepts files up to 25 MB each, and a published Pages site
+should stay under about 1 GB.
+
+## Personalising
+
+- Name, tagline, social links and contact form: `site/config.js`
+- About text and quotes: `site/index.html`
+- Colours: the top of `site/style.css`
+
+## Preview on your computer
+
+Building cleans the files in the photo folder in place, so keep your originals elsewhere.
+
+```powershell
+pip install -r requirements.txt
+```
+
+```powershell
+python scripts/build.py
+```
+
+```powershell
+python -m http.server 8000 --directory dist
+```

@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sid — Noob Photographer's Life</title>
+  <meta name="description" content="Learning to tell stories with light, one frame at a time.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=Playfair+Display:ital,wght@0,400;1,400&display=swap">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#gallery">Skip to the gallery</a>
+
+  <header class="nav">
+    <a class="brand" href="#home" data-text="name">Sid</a>
+    <nav aria-label="Main">
+      <a href="#home">Home</a>
+      <a href="#gallery">Gallery</a>
+      <a href="#about">About</a>
+      <a href="#contact">Contact</a>
+    </nav>
+  </header>
+
+  <main>
+    <section id="home" class="hero">
+      <img id="hero-image" alt="" fetchpriority="high" hidden>
+      <div class="hero-text">
+        <p class="eyebrow">Welcome to Noob Photographer's Life</p>
+        <h1 data-text="tagline">Learning to tell stories with light, one frame at a time.</h1>
+        <p class="sub">Just a guy, a phone camera, and a lot of moments worth capturing.</p>
+        <a class="button" href="#gallery">View my gallery</a>
+      </div>
+    </section>
+
+    <section class="quotes reveal" aria-label="Notes from Sid">
+      <div class="divider" aria-hidden="true"></div>
+      <div class="quote-stack">
+        <blockquote class="active">“Still learning, still shooting, still deleting 90% of my photos”</blockquote>
+        <blockquote>“Every click is a lesson, and some of them even turn out pretty.”</blockquote>
+      </div>
+      <button type="button" id="quote-next" class="text-button">Next thought</button>
+    </section>
+
+    <section id="gallery" class="section">
+      <div class="heading reveal">
+        <h2>The gallery</h2>
+        <p>Small moments, newest first. Open any photo to see it in full.</p>
+      </div>
+      <ul id="grid" class="grid"></ul>
+      <p id="empty" class="empty" hidden>The first photos are on their way.</p>
+    </section>
+
+    <section id="about" class="section about reveal">
+      <img id="portrait" alt="Portrait of Sid" loading="lazy" hidden>
+      <div>
+        <h2>About me</h2>
+        <p>Hi, I'm Sid. I take photos with my phone, mostly of whatever makes me stop walking for a second: skies, trees, odd corners and quiet moments.</p>
+        <p>I'm still learning. Some shots work, most don't, and this is where I keep the ones I'm happy to share.</p>
+      </div>
+    </section>
+
+    <section id="contact" class="section contact reveal">
+      <div class="heading">
+        <h2>Say hello</h2>
+        <p>A tip, a question, or just a kind word. All are welcome.</p>
+      </div>
+      <form id="contact-form">
+        <label>Name <input name="name" autocomplete="name" required></label>
+        <label>Email <input name="email" type="email" autocomplete="email" required></label>
+        <label>Message <textarea name="message" rows="5" required></textarea></label>
+        <button type="submit" class="button">Send message</button>
+        <p id="form-status" role="status"></p>
+      </form>
+      <ul id="social" class="social"></ul>
+    </section>
+  </main>
+
+  <footer><div class="divider" aria-hidden="true"></div><p>Photographs by <span data-text="name">Sid</span></p></footer>
+
+  <dialog id="lightbox" aria-label="Photo viewer">
+    <div class="viewer-bar">
+      <span id="counter"></span>
+      <div>
+        <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
+        <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+        <button type="button" id="info-toggle" aria-expanded="false" aria-controls="info">Info</button>
+        <a id="download" download>Download</a>
+        <button type="button" id="close">Close</button>
+      </div>
+    </div>
+    <div class="viewer-body">
+      <button type="button" id="prev" class="arrow" aria-label="Previous photo">‹</button>
+      <div id="stage" tabindex="0" aria-label="Photo. Use arrow keys to move between photos."><img id="full" alt=""></div>
+      <button type="button" id="next" class="arrow" aria-label="Next photo">›</button>
+      <aside id="info" hidden aria-label="Photo information">
+        <h3 id="info-title"></h3>
+        <dl id="info-list"></dl>
+      </aside>
+    </div>
+    <p id="caption"></p>
+  </dialog>
+
+  <noscript><p class="empty">Please turn on JavaScript to see the photographs.</p></noscript>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
