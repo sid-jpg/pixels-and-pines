@@ -30,21 +30,42 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Check the metadata cleaner
         run: python -m unittest discover -s tests -v
-      - name: Clean photos and build the site
-        run: python scripts/build.py
+
+      # Cleaning is saved before anything else, so a later failure cannot undo it.
+      - name: Remove private metadata
+        id: strip
+        continue-on-error: true
+        run: python scripts/strip.py
       - name: Save the cleaned photos back to the repository
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add photos
-          if ! git diff --cached --quiet; then
-            git commit -m "Remove private metadata from photos"
-            git pull --rebase origin main
-            git push origin HEAD:main
+          git add -u
+          if git diff --cached --quiet; then
+            echo "Nothing needed cleaning."
+            exit 0
           fi
+          git commit -m "Remove private metadata from photos"
+          for attempt in 1 2 3; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            git rebase --abort || true
+            sleep 5
+          done
+          echo "::error::Could not save the cleaned photos. Run this workflow again."
+          exit 1
+
+      - name: Build the site
+        run: python scripts/build.py
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
       - id: deploy
         uses: actions/deploy-pages@v4
+
+      # The site is published either way; the red cross (and GitHub's email) tells you to act.
+      - name: Report files that could not be cleaned
+        if: steps.strip.outcome == 'failure'
+        run: |
+          echo "::error::Some files still have their metadata. See the 'Remove private metadata' step."
+          exit 1

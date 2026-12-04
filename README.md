@@ -31,14 +31,17 @@ To write a caption without renaming a file, edit `captions.json`:
 
 ## Privacy: please read
 
-- GPS, serial numbers, owner names, comments and hidden thumbnails are removed
-  automatically. Camera model, date and exposure settings are kept.
+- On every push, GitHub runs `scripts/strip.py` and commits the cleaned photos
+  back. GPS, serial numbers, owner names, comments and hidden thumbnails are
+  removed. Camera model, date and exposure settings are kept.
+- Because of that commit, run `git pull` before your next push from a computer.
 - **The original you upload stays in the repository's history, with its location.**
   If the repository is public, anyone who looks through the history can get it.
   For sensitive shots, turn off location in your camera app (or the "include
   location" option when sharing) before uploading.
-- iPhone HEIC files are not accepted. They are not published **and not cleaned**,
-  so delete them if you upload one by mistake. Set the camera to "Most Compatible".
+- iPhone HEIC files and videos are not accepted. They are not published **and not
+  cleaned**. The run shows a red cross and names them, so you can delete them.
+  Set an iPhone camera to "Most Compatible".
 - Motion-photo video and HDR gain maps appended to a JPEG are removed.
 
 ## Limits
@@ -54,7 +57,7 @@ should stay under about 1 GB.
 
 ## Preview on your computer
 
-Building cleans the files in the photo folder in place, so keep your originals elsewhere.
+Building leaves your photo files untouched.
 
 ```powershell
 pip install -r requirements.txt

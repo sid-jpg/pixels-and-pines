@@ -1,4 +1,8 @@
-"""Clean the photos, make small previews and assemble the website into dist/."""
+"""Make small previews and assemble the website into dist/.
+
+The photos folder is not modified (scripts/strip.py does that), but every file
+is still cleaned on its way into dist/, so nothing private can be published.
+"""
 import argparse
 import io
 import json
@@ -101,9 +105,7 @@ def process(path, out):
     details["Resolution"] = f"{width * height / 1_000_000:.1f} MP"
     details["File size"] = f"{len(cleaned) / 1_048_576:.1f} MB"
 
-    if cleaned != original:
-        path.write_bytes(cleaned)
-    (out / "photos" / path.name).write_bytes(cleaned)
+    (out / "photos" / path.name).write_bytes(cleaned)  # only the cleaned copy is published
     sizes = []
     for longest in (800, 1600):
         name = f"{path.name}-{longest}.webp"
@@ -156,8 +158,7 @@ def build(photos, out, captions_file):
     print(f"{len(gallery)} photo(s) in the gallery")
     for name, reason in skipped:
         # "::warning::" shows up highlighted on the GitHub Actions page
-        print(f"::warning::{name} was NOT published or cleaned ({reason}). "
-              "It is still in your repository with its metadata; delete or replace it.")
+        print(f"::warning::{name} was not published ({reason}).")
     return data, skipped
 
 
