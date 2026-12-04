@@ -69,13 +69,23 @@
 
   <dialog id="lightbox" aria-label="Photo viewer">
     <div class="viewer-bar">
+      <button type="button" id="close" aria-label="Close" title="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
       <span id="counter"></span>
       <div>
-        <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
-        <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
-        <button type="button" id="info-toggle" aria-expanded="false" aria-controls="info">Info</button>
-        <a id="download" download>Download</a>
-        <button type="button" id="close">Close</button>
+        <button type="button" id="zoom-out" aria-label="Zoom out" title="Zoom out">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
+        </button>
+        <button type="button" id="zoom-in" aria-label="Zoom in" title="Zoom in">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>
+        </button>
+        <button type="button" id="info-toggle" aria-label="Photo information" title="Photo information" aria-expanded="false" aria-controls="info">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
+        </button>
+        <a id="download" download aria-label="Download" title="Download">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v13M6 12l6 6 6-6M6 21h12"/></svg>
+        </a>
       </div>
     </div>
     <div class="viewer-body">
@@ -83,8 +93,14 @@
       <div id="stage" tabindex="0" aria-label="Photo. Use arrow keys to move between photos."><img id="full" alt=""></div>
       <button type="button" id="next" class="arrow" aria-label="Next photo">›</button>
       <aside id="info" hidden aria-label="Photo information">
-        <h3 id="info-title"></h3>
-        <dl id="info-list"></dl>
+        <div id="placard">
+          <h3 id="info-title"></h3>
+          <p id="info-date"></p>
+          <p id="info-shot"></p>
+          <span id="info-rule" aria-hidden="true"></span>
+          <p id="info-exposure"></p>
+          <p id="info-file"></p>
+        </div>
       </aside>
     </div>
     <p id="caption"></p>

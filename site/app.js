@@ -118,17 +118,29 @@
       $("empty").hidden = false;
     });
 
-  /* lightbox */
+  /* lightbox
+     touch: swipe sideways = next/previous, swipe up = info, swipe down = close,
+            tap = hide or show controls, double tap or pinch = zoom
+     mouse: click = zoom, drag = pan
+     With the info sheet open, a tap on the photo only closes the sheet. */
   const viewer = $("lightbox");
   const stage = $("stage");
   const full = $("full");
+  const panel = $("info");
+  const sheet = matchMedia("(max-width: 700px)"); // info covers part of the screen
+  const TAP_ZOOM = 2.5;
   let index = 0;
   let zoom = 1; // 1 = fitted to the screen
+
+  const motion = (frames, duration = 220) => {
+    if (!calm) full.animate(frames, { duration, easing: "cubic-bezier(.2, .7, .3, 1)" });
+  };
 
   // fitted size never exceeds the photo's real pixel size
   function fitScale() {
     const photo = photos[index];
-    return Math.min((stage.clientWidth - 16) / photo.width, (stage.clientHeight - 16) / photo.height, 1);
+    const room = panel.hidden ? 16 : 56; // leave space for the mat while info is open
+    return Math.min((stage.clientWidth - room) / photo.width, (stage.clientHeight - room) / photo.height, 1);
   }
   const maxZoom = () => Math.max(1, 1 / fitScale()); // up to 100% of the original
 
@@ -140,98 +152,270 @@
     full.style.width = `${photo.width * scale}px`;
     full.style.height = `${photo.height * scale}px`;
     stage.classList.toggle("zoomed", zoom > 1);
+    stage.classList.toggle("framed", !panel.hidden && zoom === 1);
     $("zoom-out").disabled = zoom <= 1;
     $("zoom-in").disabled = zoom >= maxZoom() - 0.001;
   }
 
-  // swap the quick preview for the untouched original
-  function loadOriginal(photo) {
-    const original = new Image();
-    original.onload = () => { if (photos[index] === photo) full.src = photo.src; };
-    original.src = photo.src;
+  // swap in a sharper file once it is decoded, never a softer one
+  function upgrade(photo, url) {
+    const image = new Image();
+    image.src = url;
+    return image.decode().then(() => {
+      if (photos[index] === photo && full.getAttribute("src") !== photo.src) full.src = url;
+    }).catch(() => {});
   }
 
-  function setZoom(value) {
+  // zoom while keeping the point under (x, y) where it is
+  function zoomTo(value, x, y, smooth) {
+    if (x === undefined) {
+      const box = stage.getBoundingClientRect();
+      x = box.left + box.width / 2;
+      y = box.top + box.height / 2;
+    }
+    const before = full.getBoundingClientRect();
+    const fx = (x - before.left) / before.width;
+    const fy = (y - before.top) / before.height;
     zoom = Math.max(1, Math.min(value, maxZoom()));
-    if (zoom > 1 && full.getAttribute("src") !== photos[index].src) loadOriginal(photos[index]);
     size();
-    stage.scrollLeft = (stage.scrollWidth - stage.clientWidth) / 2;
-    stage.scrollTop = (stage.scrollHeight - stage.clientHeight) / 2;
+    const resized = full.getBoundingClientRect();
+    stage.scrollLeft += resized.left + fx * resized.width - x;
+    stage.scrollTop += resized.top + fy * resized.height - y;
+    if (smooth) {
+      const after = full.getBoundingClientRect();
+      motion([
+        { transformOrigin: "0 0", transform: `translate(${before.left - after.left}px, ${before.top - after.top}px) scale(${before.width / after.width})` },
+        { transformOrigin: "0 0", transform: "none" },
+      ], 260);
+    }
+    if (zoom > 1) upgrade(photos[index], photos[index].src);
+  }
+  const toggleZoom = (x, y) => zoomTo(zoom > 1 ? 1 : TAP_ZOOM, x, y, true);
+
+  // the label beside the photo; anything the file doesn't record is simply left out
+  function writePlacard(photo) {
+    const { details } = photo;
+    const fill = (id, text) => {
+      $(id).textContent = text;
+      $(id).hidden = !text;
+    };
+    const [date = "", time = ""] = (details.Taken || "").split(", ");
+    fill("info-title", photo.caption);
+    fill("info-date", date);
+    fill("info-shot", [time, details.Camera && `Shot on ${details.Camera}`].filter(Boolean).join(" · "));
+
+    const exposure = [
+      details.Aperture?.replace("f/", "ƒ/"),
+      details["Shutter speed"],
+      details.ISO && `ISO ${details.ISO}`,
+      details["Focal length"],
+    ].filter(Boolean);
+    $("info-exposure").replaceChildren(...exposure.flatMap((value, i) => [
+      i ? " · " : "",
+      Object.assign(document.createElement("span"), { textContent: value }),
+    ]));
+    $("info-exposure").hidden = $("info-rule").hidden = !exposure.length;
+    fill("info-file", [details.Dimensions, details.Resolution, details["File size"]].filter(Boolean).join(" · "));
   }
 
-  function show(i) {
+  function show(i, direction = 0) {
     index = (i + photos.length) % photos.length;
     const photo = photos[index];
     zoom = 1;
     full.alt = describe(photo);
-    full.src = photo.large;
-    // very large files (over 40 MP) wait until you zoom, so phones don't choke
-    if (photo.width * photo.height <= 40e6) loadOriginal(photo);
+    full.src = photo.small; // already loaded by the grid, so no stale or stretched frame
+    upgrade(photo, photo.large).then(() => {
+      // very large files (over 40 MP) wait until you zoom, so phones don't choke
+      if (photos[index] === photo && photo.width * photo.height <= 40e6) upgrade(photo, photo.src);
+    });
+    [index - 1, index + 1].forEach((n) => { // have the neighbours ready
+      new Image().src = photos[(n + photos.length) % photos.length].large;
+    });
     $("counter").textContent = `${index + 1} of ${photos.length}`;
     $("caption").textContent = [photo.caption, photo.phone].filter(Boolean).join(" · ");
     $("download").href = photo.src;
     $("download").download = photo.name;
-    $("info-title").textContent = photo.caption || "Photo details";
-    $("info-list").replaceChildren(...Object.entries(photo.details).flatMap(([key, value]) => [
-      Object.assign(document.createElement("dt"), { textContent: key }),
-      Object.assign(document.createElement("dd"), { textContent: value }),
-    ]));
+    writePlacard(photo);
+    panel.scrollTop = 0;
     size();
+    stage.scrollTo(0, 0);
+    if (direction) motion([{ opacity: 0, transform: `translateX(${direction * 48}px)` }, { opacity: 1, transform: "none" }]);
   }
 
+  function setInfo(open) {
+    if (open && zoom > 1) zoomTo(1);
+    const changed = panel.hidden === open;
+    const before = viewer.open && full.getBoundingClientRect();
+    panel.hidden = !open;
+    $("info-toggle").setAttribute("aria-expanded", String(open));
+    size();
+    if (!changed || !before) return;
+    const after = full.getBoundingClientRect(); // glide the photo into (or out of) its frame
+    motion([
+      { transformOrigin: "0 0", transform: `translate(${before.left - after.left}px, ${before.top - after.top}px) scale(${before.width / after.width})` },
+      { transformOrigin: "0 0", transform: "none" },
+    ], 420);
+  }
+
+  // on a phone, pulling the placard down puts it away
+  let pull = null;
+  panel.addEventListener("touchstart", (event) => {
+    pull = sheet.matches && event.touches.length === 1 && panel.scrollTop <= 0 ? event.touches[0].clientY : null;
+  }, { passive: true });
+  panel.addEventListener("touchend", (event) => {
+    if (pull !== null && event.changedTouches[0].clientY - pull > 60) setInfo(false);
+    pull = null;
+  });
+
+  const showControls = () => viewer.classList.remove("immersive");
+
   function openViewer(i) {
+    setInfo(false);
+    showControls();
     viewer.showModal();
     document.body.classList.add("locked");
+    // an extra history entry, so the phone's Back button closes the photo, not the site
+    history.pushState({ viewer: true }, "");
     show(i);
     stage.focus();
   }
 
-  viewer.addEventListener("close", () => document.body.classList.remove("locked"));
-  $("close").addEventListener("click", () => viewer.close());
-  $("prev").addEventListener("click", () => show(index - 1));
-  $("next").addEventListener("click", () => show(index + 1));
-  $("zoom-in").addEventListener("click", () => setZoom(zoom * 1.6));
-  $("zoom-out").addEventListener("click", () => setZoom(zoom / 1.6));
-  $("info-toggle").addEventListener("click", () => {
-    const panel = $("info");
-    panel.hidden = !panel.hidden;
-    $("info-toggle").setAttribute("aria-expanded", String(!panel.hidden));
-    size();
+  if (history.state?.viewer) history.replaceState(null, ""); // left over from a reload
+  addEventListener("popstate", () => { if (viewer.open) viewer.close(); });
+  viewer.addEventListener("close", () => {
+    document.body.classList.remove("locked");
+    clearTimeout(tapTimer);
+    if (history.state?.viewer) history.back();
   });
+  viewer.addEventListener("cancel", (event) => { // Esc or Back closes the info first
+    if (panel.hidden) return;
+    event.preventDefault();
+    setInfo(false);
+  });
+
+  $("close").addEventListener("click", () => viewer.close());
+  $("prev").addEventListener("click", () => show(index - 1, -1));
+  $("next").addEventListener("click", () => show(index + 1, 1));
+  $("zoom-in").addEventListener("click", () => zoomTo(zoom * 1.6, undefined, undefined, true));
+  $("zoom-out").addEventListener("click", () => zoomTo(zoom / 1.6, undefined, undefined, true));
+  $("info-toggle").addEventListener("click", () => setInfo(panel.hidden));
   new ResizeObserver(size).observe(stage);
 
   // on document: focus can fall to <body> when a focused button becomes disabled
   document.addEventListener("keydown", (event) => {
     if (!viewer.open || event.ctrlKey || event.metaKey || event.altKey) return;
-    if (event.key === "+"|| event.key === "=") setZoom(zoom * 1.6);
-    else if (event.key === "-") setZoom(zoom / 1.6);
+    showControls();
+    if (event.key === "+" || event.key === "=") zoomTo(zoom * 1.6, undefined, undefined, true);
+    else if (event.key === "-") zoomTo(zoom / 1.6, undefined, undefined, true);
     else if (zoom > 1) return; // arrow keys pan a zoomed photo
-    else if (event.key === "ArrowLeft") show(index - 1);
-    else if (event.key === "ArrowRight") show(index + 1);
+    else if (event.key === "ArrowLeft") show(index - 1, -1);
+    else if (event.key === "ArrowRight") show(index + 1, 1);
   });
 
-  /* click to zoom, drag to pan, swipe to move on */
+  /* gestures */
   let start = null;
+  let tapTimer = 0;
+  let lastTap = { time: 0, x: 0, y: 0 };
+  let ignoreTapsUntil = 0;
+  let pinch = null;
+
+  function settle() { // put a dragged photo back
+    const from = full.style.translate;
+    full.style.translate = "";
+    full.style.opacity = "";
+    if (from) motion([{ translate: from }, { translate: "0px 0px" }]);
+  }
+
+  function tap(event) {
+    const now = performance.now();
+    if (now < ignoreTapsUntil) return;
+    const touch = event.pointerType !== "mouse";
+    if (!panel.hidden && (touch || sheet.matches)) {
+      setInfo(false);
+      ignoreTapsUntil = now + 350; // a double tap must not go on to zoom
+      return;
+    }
+    const { clientX: x, clientY: y } = event;
+    if (!touch) {
+      if (event.target === full) toggleZoom(x, y);
+      return;
+    }
+    clearTimeout(tapTimer);
+    if (now - lastTap.time < 300 && Math.hypot(x - lastTap.x, y - lastTap.y) < 40) {
+      lastTap.time = 0;
+      toggleZoom(x, y);
+    } else {
+      lastTap = { time: now, x, y };
+      tapTimer = setTimeout(() => viewer.classList.toggle("immersive"), 300);
+    }
+  }
+
   stage.addEventListener("pointerdown", (event) => {
-    start = { x: event.clientX, y: event.clientY, left: stage.scrollLeft, top: stage.scrollTop, moved: false };
+    if (!event.isPrimary) { start = null; settle(); return; } // a second finger: pinching
+    if (event.button !== 0) return;
+    start = { x: event.clientX, y: event.clientY, time: performance.now(), left: stage.scrollLeft, top: stage.scrollTop, axis: "" };
   });
+
   stage.addEventListener("pointermove", (event) => {
     if (!start) return;
     const dx = event.clientX - start.x;
     const dy = event.clientY - start.y;
-    if (Math.hypot(dx, dy) > 8) start.moved = true;
-    if (zoom > 1 && event.pointerType === "mouse") {
-      stage.scrollLeft = start.left - dx;
-      stage.scrollTop = start.top - dy;
+    if (!start.axis && Math.hypot(dx, dy) > 10) start.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+    if (!start.axis) return;
+    if (event.pointerType === "mouse") {
+      if (zoom > 1) {
+        stage.scrollLeft = start.left - dx;
+        stage.scrollTop = start.top - dy;
+      }
+    } else if (zoom === 1) { // the photo follows the finger
+      full.style.translate = start.axis === "x" ? `${dx}px 0px` : `0px ${Math.max(dy, -48)}px`;
+      full.style.opacity = start.axis === "y" && dy > 0 ? String(Math.max(0.35, 1 - dy / 400)) : "";
     }
   });
+
   stage.addEventListener("pointerup", (event) => {
     if (!start) return;
-    const dx = event.clientX - start.x;
-    if (zoom === 1 && event.pointerType !== "mouse" && Math.abs(dx) > 48) show(index + (dx < 0 ? 1 : -1));
-    else if (!start.moved && event.target === full) setZoom(zoom > 1 ? 1 : maxZoom());
+    const { x, y, axis, time } = start;
     start = null;
+    if (!axis) return tap(event);
+    if (event.pointerType === "mouse" || zoom > 1) return;
+    const dx = event.clientX - x;
+    const dy = event.clientY - y;
+    const quick = performance.now() - time < 250;
+    if (axis === "x" && Math.abs(dx) > (quick ? 30 : 72)) {
+      full.style.translate = "";
+      show(index + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);
+      return;
+    }
+    settle();
+    if (axis === "y" && dy > 90) {
+      if (panel.hidden) viewer.close();
+      else setInfo(false);
+    } else if (axis === "y" && dy < -60) setInfo(true);
   });
-  stage.addEventListener("pointercancel", () => { start = null; });
+
+  stage.addEventListener("pointercancel", () => { start = null; settle(); });
   full.addEventListener("dragstart", (event) => event.preventDefault());
+
+  const spread = ([a, b]) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+
+  stage.addEventListener("touchstart", (event) => {
+    if (event.touches.length !== 2) return;
+    clearTimeout(tapTimer);
+    start = null;
+    settle();
+    if (!panel.hidden && sheet.matches) setInfo(false);
+    pinch = { distance: spread(event.touches), zoom };
+  }, { passive: true });
+
+  stage.addEventListener("touchmove", (event) => {
+    if (!pinch || event.touches.length !== 2) return;
+    event.preventDefault();
+    const [a, b] = event.touches;
+    zoomTo(pinch.zoom * spread(event.touches) / pinch.distance, (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
+  }, { passive: false });
+
+  ["touchend", "touchcancel"].forEach((name) => stage.addEventListener(name, (event) => {
+    if (event.touches.length < 2) pinch = null;
+  }));
 })();
